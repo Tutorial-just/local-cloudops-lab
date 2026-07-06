@@ -1,0 +1,51 @@
+---
+- name: Configure CloudOps Lab web servers
+  hosts: webservers
+  gather_facts: true
+
+  tasks:
+    - name: Update APT package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+
+    - name: Deploy personalized web page
+      ansible.builtin.template:
+        src: ../templates/index.html.j2
+        dest: /var/www/html/index.html
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Validate Nginx configuration
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    - name: Check whether Nginx is already running
+      ansible.builtin.command:
+        cmd: pgrep -x nginx
+      register: nginx_process
+      changed_when: false
+      failed_when: false
+
+    - name: Start Nginx when not already running
+      ansible.builtin.command:
+        cmd: nginx
+      when: nginx_process.rc != 0
+
+    - name: Verify local HTTP service inside container
+      ansible.builtin.uri:
+        url: http://127.0.0.1
+        method: GET
+        status_code: 200
+        return_content: false
+      register: http_check
+      retries: 5
+      delay: 1
+      until: http_check.status == 200
